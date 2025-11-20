@@ -1,0 +1,94 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+from pathlib import Path
+import re
+
+def extract_group(name):
+    # Extract group by keeping only T_X.X (first two parts)
+    # e.g., T_0.0_01_A -> T_0.0
+    parts = name.split('_')
+    if len(parts) >= 2:
+        return f"{parts[0]}_{parts[1]}"
+    return name
+
+def plot_group_averages(df, output_path, main_name):
+    df_grouped = df.copy()
+    df_grouped['group'] = df_grouped['folder_name'].apply(extract_group)
+    df_grouped = df_grouped.dropna(subset=['group'])
+    
+    numeric_columns = [col for col in df_grouped.columns if re.match(r'\d+nm', str(col))]
+    df_grouped[numeric_columns] = df_grouped[numeric_columns].apply(pd.to_numeric, errors='coerce')
+    
+    group_means = df_grouped.groupby('group')[numeric_columns].mean()
+    
+    # Sort groups by numeric value for better visualization
+    group_means = group_means.sort_index(key=lambda x: x.map(lambda s: float(s.split('_')[1])))
+    
+    wavelengths = sorted(numeric_columns, key=lambda x: int(x.replace('nm','')))
+    
+    plt.figure(figsize=(10, 6))
+    for group in group_means.index:
+        plt.plot(wavelengths, group_means.loc[group, wavelengths], label=group, marker='o', markersize=3)
+    
+    plt.title(f"Average Spectral Signature - 50ml milk with urea (Lactometer reading - 32)")
+    plt.xlabel("Wavelength (nm)")
+    plt.ylabel("Average Intensity")
+    plt.legend()
+    plt.grid(True)
+    plt.xticks(rotation=45)
+    plt.tight_layout()
+    
+    output_file = output_path / "group_average_plot.png"
+    plt.savefig(output_file)
+    print(f"Saved group average plot to: {output_file}")
+    plt.close()
+
+def plot_individual_subplots(df, output_path, main_name):
+    df['group'] = df['folder_name'].apply(extract_group)
+    
+    numeric_columns = [col for col in df.columns if re.match(r'\d+nm', str(col))]
+    df[numeric_columns] = df[numeric_columns].apply(pd.to_numeric, errors='coerce')
+    
+    grouped = df.groupby('group')
+    
+    # Sort groups by numeric value
+    sorted_groups = sorted(grouped.groups.keys(), key=lambda x: float(x.split('_')[1]))
+    
+    for group in sorted_groups:
+        subdf = grouped.get_group(group)
+        fig, ax = plt.subplots(figsize=(10, 6))
+        wavelengths = sorted(numeric_columns, key=lambda x: int(x.replace('nm','')))
+        
+        for _, row in subdf.iterrows():
+            ax.plot(wavelengths, row[wavelengths], label=row['folder_name'], marker='o', markersize=2)
+        
+        ax.set_title(f"Spectral Signature - {group} for {main_name}")
+        ax.set_xlabel("Wavelength (nm)")
+        ax.set_ylabel("Intensity")
+        ax.legend()
+        ax.grid(True)
+        plt.xticks(rotation=45)
+        plt.tight_layout()
+        
+        output_file = output_path / f"{group}_subplots.png"
+        fig.savefig(output_file)
+        print(f"Saved subplot for {group} to: {output_file}")
+        plt.close()
+
+def main():
+    excel_path = Path(r"C:\Users\irana\OneDrive\Desktop\Milk_Oct_22\Density_32\Cropped_50\csv_data.xlsx")
+    main_name = excel_path.stem
+    output_dir = Path(r"C:\Users\irana\OneDrive\Desktop\Milk_Oct_22\Density_32\Cropped_50")
+    
+    df = pd.read_excel(excel_path)
+    
+    print(f"Processing {len(df)} samples...")
+    print(f"Unique groups found: {sorted(df['folder_name'].apply(extract_group).unique(), key=lambda x: float(x.split('_')[1]))}")
+    
+    plot_group_averages(df, output_dir, main_name)
+    plot_individual_subplots(df, output_dir, main_name)
+    
+    print(f"\nAll plots saved to: {output_dir}")
+
+if __name__ == "__main__":
+    main()
