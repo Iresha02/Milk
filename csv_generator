@@ -1,0 +1,31 @@
+import cv2
+import pandas as pd
+from pathlib import Path
+from collections import defaultdict
+
+
+def export_avg_pixel_values_to_excel(cropped_root, output_excel):
+    data = defaultdict(dict)
+    root = Path(cropped_root)
+    for img_path in root.rglob("*.png"):
+        if img_path.name == "000nm.png":
+            continue
+        img = cv2.imread(str(img_path))
+        if img is None:
+            continue
+        avg_pixel = img.mean()
+
+        folder_name = img_path.parent.name  # e.g., SBC_100_A
+        wavelength = img_path.stem  # e.g., 365nm from 365nm.png
+        data[folder_name][wavelength] = avg_pixel
+
+    df = pd.DataFrame.from_dict(data, orient='index').reset_index()
+    df = df.rename(columns={'index': 'folder_name'})
+    df.to_excel(output_excel, index=False)
+
+if __name__ == "__main__":
+    cropped_root = r"C:\Users\irana\OneDrive\Desktop\Milk_Oct_22\Density_32\Cropped_50"  # change this
+    output_excel = r"C:\Users\irana\OneDrive\Desktop\Milk_Oct_22\Density_32\Cropped_50\csv_data.xlsx"  # change this
+    Path("csv_data").mkdir(exist_ok=True)
+    export_avg_pixel_values_to_excel(cropped_root, output_excel)
+
